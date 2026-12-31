@@ -1,23 +1,23 @@
-# Server operations
+# Betriebsanleitung
 
-## Prepare a host
+## Produktiven Betrieb vorbereiten
 
-Build the [server binary](../README.md#build-and-test) from the intended release and run it as a dedicated, unprivileged user. Provision a dedicated database on a durable PostgreSQL instance administered separately from the service. Give the application a dedicated database role with the privileges its startup migrations need on its own database and schema, not cluster superuser privileges. Use PostgreSQL TLS with certificate verification for a remote database.
+[Erstellen Sie den Server aus dem Quellcode](../README.md#installation-aus-dem-quellcode) für die gewünschte Version und betreiben Sie ihn unter einem eigenen Dienstkonto ohne Root-Rechte. Richten Sie eine dauerhaft gespeicherte PostgreSQL-Datenbank getrennt vom Dienst ein. Das Datenbankkonto braucht die für die Migrationen erforderlichen Rechte in seiner Datenbank und seinem Schema, aber keine Superuser-Rechte. Verwenden Sie für entfernte Datenbanken TLS mit Zertifikatsprüfung.
 
-For production, terminate HTTPS at a local reverse proxy and keep the Go listener on loopback. Set `FFW_ORIGIN` to the exact public origin clients use, such as `https://reports.example.org` (scheme, hostname and port if non-default, with no path or trailing slash). Plain HTTP is only for loopback development, e.g. `http://127.0.0.1:8080`. Do not expose the Go listener directly over the network. Rate-limit authentication and setup POSTs per client at the trusted proxy, including `/login`, `/login/otp`, `/setup` and `/account/totp/*`. The Go process keeps global and per-account attempt ceilings without trusting client-supplied forwarding headers or treating every proxied login as one client. Omit query parameters from access logs for invite requests at every layer, and do not capture invite request bodies, tokens, or full URLs in tracing or error reporting.
+Setzen Sie für den produktiven Betrieb einen lokalen Reverse-Proxy mit HTTPS vor den Server. Der Go-Dienst bleibt nur über die Loopback-Adresse erreichbar. `FFW_ORIGIN` muss der öffentlichen Adresse entsprechen, etwa `https://berichte.example.org`: mit Protokoll und ggf. abweichendem Port, ohne Pfad oder abschließenden Schrägstrich. Einfaches HTTP ist nur zum lokalen Ausprobieren vorgesehen. Begrenzen Sie Anmelde- und Einrichtungsanfragen je Client am Proxy (`POST /login`, `/login/otp`, `/setup`, `/account/totp/*`). Der Go-Dienst begrenzt zusätzlich die Anzahl der Versuche pro Konto und insgesamt, ohne vom Browser übermittelte Weiterleitungsheader zu verwenden. Protokollieren Sie bei Einrichtungslinks keine Abfrageparameter, vollständigen URLs oder Anfrageinhalte.
 
-| Environment variable | Purpose |
+| Umgebungsvariable | Bedeutung |
 | --- | --- |
-| `FFW_DATABASE_URL` | PostgreSQL connection URL, including any required TLS settings. Treat it as a credential. |
-| `FFW_ORIGIN` | Exact public origin used for origin checks and generated invite links. |
-| `FFW_LISTEN` | Loopback IP and port; defaults to `127.0.0.1:8080`. |
-| `FFW_TOTP_KEY_FILE` | Path to the stable key file containing 32 bytes encoded as Base64, required by `serve` even if no user has enabled TOTP. Recommended path: `/etc/ffw-einsatzbericht-server/totp.key`. |
+| `FFW_DATABASE_URL` | PostgreSQL-Verbindungsadresse einschließlich erforderlicher TLS-Einstellungen. Vertraulich behandeln. |
+| `FFW_ORIGIN` | Öffentliche Adresse des Servers, auch für Einmallinks. |
+| `FFW_LISTEN` | Lokale IP-Adresse und Port; Vorgabe: `127.0.0.1:8080`. |
+| `FFW_TOTP_KEY_FILE` | Datei mit dem dauerhaften, Base64-kodierten 32-Byte-Schlüssel. Auch dann erforderlich, wenn noch niemand die Zwei-Faktor-Anmeldung aktiviert hat. Empfohlen: `/etc/ffw-einsatzbericht-server/totp.key`. |
 
-Keep the operator-managed settings under `/etc/ffw-einsatzbericht-server`. With a locally managed systemd unit, for example, use a root-only (`0600`) `EnvironmentFile` and set `ExecStart` to the absolute path of the binary followed by `serve`. Give the service user read access to the key, not write access (for example `root:<service-group>` and `0640` on the key, with the directory traversable by the service group). Do not check either file into source control, put secrets on the command line, or run with shell tracing enabled. The CLI reads the environment; it does not load `/etc` automatically. Supply the intended environment securely when running maintenance commands, and verify which database they target.
+Legen Sie die Konfiguration unter `/etc/ffw-einsatzbericht-server` ab. Verwenden Sie bei einer eigenen systemd-Dienstdatei beispielsweise ein nur für `root` lesbares `EnvironmentFile` (`0600`). Setzen Sie `ExecStart` auf den absoluten Programmpfad mit dem Argument `serve`. Das Dienstkonto muss die Schlüsseldatei lesen, darf sie aber nicht ändern können. Beispiel: `root:<Dienstgruppe>` als Eigentümer und Gruppe, Dateimodus `0640` und für die Dienstgruppe zugängliches Verzeichnis. Weder Konfiguration noch Schlüssel gehören in die Versionsverwaltung oder mit ihren Inhalten auf die Kommandozeile. Schalten Sie die Shell-Ablaufverfolgung für Wartungsbefehle aus. Das Programm liest die Umgebungsvariablen, aber nicht automatisch Dateien unter `/etc`. Stellen Sie bei Wartungsbefehlen die benötigten Variablen geschützt bereit und prüfen Sie, welche Datenbank angesprochen wird.
 
-### Generate the key once
+### Schlüssel einmalig erzeugen
 
-On a new installation only, from a privileged shell with the built binary in the current directory and the protected configuration directory already in place:
+Führen Sie das nur bei einer Neuinstallation in einer privilegierten Shell aus, nachdem Sie das geschützte Konfigurationsverzeichnis angelegt haben. Das erstellte Programm muss im aktuellen Verzeichnis liegen:
 
 ```sh
 (
@@ -27,51 +27,56 @@ On a new installation only, from a privileged shell with the built binary in the
 )
 ```
 
-`keygen` writes to standard output; `set -C` refuses to overwrite an existing regular file. Stop if the command fails. A failed generation can leave an empty file on a new installation; resolve that before starting the service. Set the service read permissions above and take a protected backup. **Do not generate a replacement on an existing installation.** Losing or replacing this key makes the stored TOTP secrets unreadable. Keep every instance using a given database on the same key.
+`keygen` schreibt auf die Standardausgabe; `set -C` verhindert, dass eine vorhandene reguläre Datei überschrieben wird. Brechen Sie bei einem Fehler ab: Bei der ersten Erzeugung kann eine leere Datei zurückbleiben. Setzen Sie anschließend die Leserechte für den Dienst wie oben beschrieben und sichern Sie die Datei geschützt. **Erzeugen Sie keinen Ersatzschlüssel für eine bestehende Installation.** Ohne den ursprünglichen Schlüssel lassen sich die gespeicherten Geheimnisse der Zwei-Faktor-Anmeldung nicht mehr lesen. Alle Instanzen mit derselben Datenbank brauchen denselben Schlüssel.
 
-## Migrate and invite the first administrator
+## Datenbank einrichten und ersten Administrator einladen
 
-`serve` applies pending, versioned PostgreSQL migrations at startup before serving. All pending migrations and their ledger entries are applied in one transaction. If that batch fails, it rolls back in full; only versions committed by earlier runs remain applied. The explicit `migrate` command runs the same batch without starting the listener. Investigate the first error rather than repeatedly restarting or modifying migration state by hand.
+`serve` wendet vor dem Start des Webservers alle fehlenden, versionierten Datenbankmigrationen an. Migrationen und ihre Versionsvermerke werden gemeinsam in einer Transaktion gespeichert. Schlägt sie fehl, wird der gesamte aktuelle Durchlauf zurückgesetzt; nur frühere, bereits abgeschlossene Durchläufe bleiben bestehen. `migrate` führt denselben Vorgang ohne Webserver aus. Untersuchen Sie bei einem Fehler die erste Fehlermeldung, statt den Dienst wiederholt zu starten oder die Migrationshistorie von Hand zu ändern.
 
-On an empty, prepared database, use the following with the configured environment. Replace the illustrative name, date of birth and username with those of the first administrator. Do not retain real member information in shell history or shared command logs.
+Führen Sie auf der vorbereiteten leeren Datenbank folgende Befehle mit der vorgesehenen Konfiguration aus. Ersetzen Sie die Beispieldaten. Bewahren Sie echte Mitgliedsdaten nicht im Shell-Verlauf oder in gemeinsam genutzten Protokollen auf.
 
 ```sh
 ./ffw-einsatzbericht-server migrate
-./ffw-einsatzbericht-server bootstrap -first Demo -last Admin -birth 2000-01-01 -username demo-admin
+./ffw-einsatzbericht-server bootstrap -first Erika -last Muster -birth 1990-01-01 -username erika
 ./ffw-einsatzbericht-server serve
 ```
 
-In production use the service manager instead of the foreground `serve` example. Send the bootstrap invitation privately to the intended administrator and have them set their password over the configured HTTPS origin. Treat the single-use invitation URL as a credential. Bootstrap is not an upgrade step. It can also create an emergency administrator if no administrator has a password configured; to recover an existing account, use `reinvite` instead.
+Nutzen Sie im produktiven Betrieb die Dienstverwaltung statt des Starts im Vordergrund. Übermitteln Sie den Einmallink vertraulich; die empfangende Person setzt damit ihr Passwort über die konfigurierte HTTPS-Adresse. Behandeln Sie den Link wie ein Passwort. `bootstrap` ist kein Aktualisierungsschritt. Im Notfall kann der Befehl einen Administrator anlegen, wenn kein Administrator ein eingerichtetes Passwort hat. Stellen Sie ein bestehendes Konto stattdessen mit `reinvite` wieder her.
 
-## Recover account access and TOTP
+## Fahrzeuge und Berichtsvorlagen verwalten
 
-Authenticator-app TOTP is opt-in and off for new accounts. Advise users to store the single-use recovery codes shown at enrollment in a safe place; they are not shown again. If a user loses the authenticator but still has their password, they can enter an unused recovery code at the second-factor prompt.
+Unter **Verwaltung** finden Sie die Bereiche **Mannschaft**, **Fahrzeuge** und **Berichtsvorlagen**. Fahrzeuge werden über ihre Bezeichnung gepflegt. Berichtsvorlagen werden als unveränderte `.ffwt`-Dateien in PostgreSQL gespeichert und beim Hochladen geprüft. Ein Paket kann mehrere Vorlagen enthalten. Die Aktivierung gilt für das ganze Paket, ist zunächst aus und löst keine Übertragung aus. Auch ein inaktives Paket lässt sich herunterladen und anschließend manuell in die App importieren. Das Löschen auf dem Server verändert keine bereits installierten App-Vorlagen. Bei einer geänderten Vorlage muss eine neue Version vergeben werden; die Kennung und Version einer gelöschten Vorlage bleiben an den ursprünglichen Inhalt gebunden.
 
-For a lost password or a replacement invitation, identify the workspace account using its member ID and username, verify the person's identity through your organization's recovery process, and issue a new invite from the operator CLI. Reinviting invalidates the old password, outstanding invite and sessions. Keep TOTP enabled unless the authenticator also needs to be reset and the user cannot recover with a saved code.
+Ein Vorlagenpaket darf höchstens 10 MiB groß sein. Lassen Sie am Reverse-Proxy für `POST /admin/templates/upload` mindestens 10 MiB plus 64 KiB für den Formularrahmen zu. Datenbanksicherungen enthalten auch die gespeicherten Vorlagenpakete.
+
+## Kontozugang wiederherstellen
+
+Die Zwei-Faktor-Anmeldung per zeitbasiertem Einmalcode (TOTP) ist für neue Konten ausgeschaltet. Nutzer können sie in den Kontoeinstellungen aktivieren. Die dabei angezeigten Wiederherstellungscodes erscheinen nur einmal und sollten sicher getrennt von der App für Einmalcodes aufbewahrt werden. Ist die App nicht verfügbar, kann die Person mit ihrem Passwort und einem unverbrauchten Wiederherstellungscode auf ihr Konto zugreifen.
+
+Bei einem vergessenen Passwort oder abgelaufenen Einmallink ermitteln Sie das Konto anhand von Mitgliedskennung und Benutzername. Prüfen Sie die Identität der Person nach dem in Ihrer Organisation vorgesehenen Verfahren. Erstellen Sie dann einen neuen Link in der Kommandozeile. Das bisherige Passwort, der alte Link und laufende Sitzungen werden ungültig. Setzen Sie die Zwei-Faktor-Anmeldung nur dann mit zurück, wenn weder die App für Einmalcodes noch ein Wiederherstellungscode verfügbar ist.
 
 ```sh
-./ffw-einsatzbericht-server reinvite -id MEMBER_ID -username USERNAME
-# Only if the account holder has lost access to the authenticator:
-./ffw-einsatzbericht-server reinvite -id MEMBER_ID -username USERNAME -reset-totp
+./ffw-einsatzbericht-server reinvite -id MITGLIEDSKENNUNG -username BENUTZERNAME
+./ffw-einsatzbericht-server reinvite -id MITGLIEDSKENNUNG -username BENUTZERNAME -reset-totp
 ```
 
-The reset clears TOTP and invalidates recovery codes for that account; the account holder can enroll again after accepting the new invitation. Do not treat `-reset-totp` as a substitute for identity verification. Keep the server and authenticators time-synchronized. If multiple enrolled users are suddenly unable to sign in, check time and the configured key before resetting accounts. If the key is lost, restore the original from a protected backup. Without it, existing authenticator secrets cannot be recovered; affected accounts must be reset individually and re-enrolled. Replacing the key is not a rotation mechanism.
+Der zweite Befehl deaktiviert zusätzlich die Zwei-Faktor-Anmeldung und macht die bisherigen Wiederherstellungscodes ungültig. Nach dem Einlösen des Links kann die Person den zweiten Faktor neu einrichten. `-reset-totp` ersetzt keine Identitätsprüfung. Halten Sie die Uhren von Server und Geräten synchron. Wenn plötzlich mehrere eingerichtete Konten betroffen sind, prüfen Sie zuerst die Uhrzeit und den konfigurierten Schlüssel. Stellen Sie bei Schlüsselverlust das Original aus der geschützten Sicherung wieder her. Fehlt es, müssen Sie die betroffenen Konten einzeln zurücksetzen und neu einrichten. Ein Austausch der Schlüsseldatei ist kein Verfahren zur Schlüsselrotation.
 
-## Back up and rehearse recovery
+## Datensicherung und Wiederherstellung
 
-- Back up PostgreSQL (including migration history and account/member data), the environment configuration and the matching TOTP key. Retain the running release and locally managed unit/proxy configuration so you can restore the same version. Record the backup time and release together.
-- Use encrypted, access-controlled storage; protect the database dump as personal data and hold the TOTP key in a separately access-controlled backup. Restrict access to both and do not paste dumps or secrets into support tickets. Use a protected PostgreSQL service/passfile or your database backup service rather than passing live credentials as command arguments.
-- For a logical backup, use `pg_dump --format=custom` with a compatible PostgreSQL client. Check the archive with `pg_restore --list` and regularly restore into a separate empty database with the required database role and ownership. An archive listing alone is not a restore test. Verify with a matching binary and key, isolated from production traffic, including sign-in for a TOTP-enrolled test account. If using point-in-time recovery, test it as well.
+- Sichern Sie PostgreSQL mitsamt Migrationshistorie, Konten und Mitgliedsdaten, die Konfiguration und den zugehörigen Schlüssel. Bewahren Sie außerdem die eingesetzte Programmversion sowie die selbst verwalteten Dienst- und Proxy-Dateien auf. Dokumentieren Sie Sicherungszeitpunkt und Programmversion gemeinsam.
+- Speichern Sie Sicherungen verschlüsselt und zugriffsgeschützt. Der Datenbankabzug enthält personenbezogene Daten. Sichern Sie den Schlüssel getrennt mit eigener Zugriffskontrolle. Veröffentlichen Sie weder Sicherungen noch Geheimnisse in Supportanfragen. Verwenden Sie eine geschützte PostgreSQL-Dienst- und Passwortdatei oder Ihren Sicherungsdienst anstelle von Zugangsdaten als Kommandozeilenargumente.
+- Erstellen Sie logische Sicherungen mit `pg_dump --format=custom` und einem kompatiblen PostgreSQL-Client. Prüfen Sie das Archiv mit `pg_restore --list` und stellen Sie es regelmäßig in eine separate, leere Datenbank mit den benötigten Rollen und Eigentumsrechten wieder her. Die Auflistung allein ist kein Wiederherstellungstest. Prüfen Sie die Wiederherstellung mit passendem Programm und Schlüssel außerhalb des produktiven Betriebs, einschließlich einer Anmeldung mit zweitem Faktor. Falls Sie zeitpunktbezogene Wiederherstellung einsetzen, testen Sie auch diese.
 
-## Upgrade and roll back
+## Aktualisieren und zur vorherigen Version zurückkehren
 
-1. Read the release notes, check proposed migration and configuration changes, and rehearse the upgrade and restore on an isolated copy using the existing key. For production, schedule downtime and stop the service and other writers before taking the pre-upgrade backup. Preserve the old binary and unit revision.
-2. Replace the binary and, if needed, the service unit. Reload the service manager if the unit changed. Keep `/etc/ffw-einsatzbericht-server` and its secrets, the same database and its data, and the same key. Run `migrate` with the new binary while the service is stopped if you want to check this step separately; otherwise `serve` runs it on startup. If migration fails, stay in maintenance mode and assess the committed schema versions.
-3. Start the new service and verify successful startup, the public HTTPS endpoint, a normal sign-in and role-appropriate access; verify sign-in for an enrolled account. Reopen traffic only after these checks. Do not run first-admin bootstrap, re-seed accounts, or drop the database as part of an upgrade.
-4. If rollback is needed, stop the service and preserve a separate copy of the failed/new state and relevant sanitized logs. Revert just the binary/unit only if the old version is known to support the current schema and configuration. Otherwise restore the pre-upgrade database backup into a separate empty database and restore the matching configuration and TOTP key as needed. Point the old binary at the recovered database, check startup and sign-in, and only then return it to service. A pre-upgrade restore omits writes made after that backup; assess any data loss and retain the current database for reconciliation. Downgrading the binary does not reverse migrations.
+1. Lesen Sie die Versionshinweise und prüfen Sie Änderungen an Konfiguration und Schema. Proben Sie Aktualisierung und Wiederherstellung vorab an einer isolierten Datenbankkopie mit dem vorhandenen Schlüssel. Stoppen Sie im Wartungsfenster den Dienst und andere schreibende Zugriffe vor der Sicherung. Bewahren Sie die alte Version und ihre Dienstdatei auf.
+2. Ersetzen Sie das Programm und bei Bedarf die Dienstdatei. Lassen Sie systemd eine geänderte Dienstdatei neu einlesen. Behalten Sie `/etc/ffw-einsatzbericht-server`, den Schlüssel und die unveränderte Datenbankverbindung bei. Falls Sie die Migration getrennt prüfen möchten, führen Sie `migrate` bei gestopptem Dienst mit der neuen Version aus; andernfalls übernimmt `serve` das beim Start. Bleiben Sie bei einem Fehler im Wartungsmodus und prüfen Sie die gespeicherten Schemaversionen.
+3. Prüfen Sie den Start, die öffentliche HTTPS-Adresse und die Anmeldung mit den passenden Berechtigungen. Prüfen Sie auch ein Konto mit aktivierter Zwei-Faktor-Anmeldung, bevor Sie den Dienst wieder freigeben. Legen Sie bei einer Aktualisierung keinen neuen ersten Administrator an und löschen Sie weder Konten noch Datenbank.
+4. Halten Sie bei einer Rückkehr zur vorherigen Version den Dienst an und sichern Sie den fehlgeschlagenen Stand samt bereinigten Protokollen separat. Tauschen Sie nur dann ausschließlich Programm und Dienstdatei zurück, wenn die alte Version Schema und Konfiguration nachweislich unterstützt. Andernfalls stellen Sie die Sicherung vor der Aktualisierung in einer separaten leeren Datenbank wieder her, nutzen die dazu passende Konfiguration und den zugehörigen Schlüssel und verbinden die alte Version mit dieser Datenbank. Prüfen Sie Start und Anmeldung vor der Freigabe. Die Sicherung enthält keine danach erfolgten Schreibzugriffe; behalten Sie den neueren Datenstand für einen späteren Abgleich. Ein Programm-Downgrade macht keine Migration rückgängig.
 
-### Future Debian and APT delivery
+### Geplante Debian-Pakete
 
-A future package should replace only the server binary and its packaged systemd unit. Existing operator configuration and the persistent key under `/etc/ffw-einsatzbericht-server` must survive upgrade and reinstall; no package script should regenerate the key, seed or reset accounts, or drop the separately managed PostgreSQL database.
+Ein zukünftiges Paket soll nur das Programm und seine systemd-Dienstdatei ersetzen. Konfiguration und Schlüssel unter `/etc/ffw-einsatzbericht-server` sowie die getrennt betriebene PostgreSQL-Datenbank bleiben bei Aktualisierung und Neuinstallation erhalten. Paket-Skripte dürfen weder Schlüssel ersetzen noch Konten oder Datenbank zurücksetzen.
 
-[KidControl](https://github.com/tseiman/KidControl) is the packaging reference: its [tag workflow](https://github.com/tseiman/KidControl/blob/main/.github/workflows/release.yml) checks package contents and tests the installation lifecycle on Debian Bookworm and Trixie, then publishes verified release assets and dispatches a central APT rebuild. Reuse the lifecycle and data-preservation tests, not KidControl's SQLite layout. For this server, test a real version-to-version upgrade and verify that configuration, the TOTP key and real PostgreSQL rows survive. No Debian package, maintainer scripts or APT publishing workflow are provided in this phase.
+Als Vorlage dient der [Veröffentlichungsablauf von KidControl](https://github.com/tseiman/KidControl/blob/main/.github/workflows/release.yml). Er prüft Paketinhalt und Installationsablauf auf Debian Bookworm und Trixie und stößt anschließend den Neuaufbau des APT-Archivs an. Übertragbar sind die Paket- und Erhaltungstests, nicht das SQLite-Datenmodell. Testen Sie hier einen Wechsel zwischen zwei unterschiedlichen Paketversionen und prüfen Sie, ob Konfiguration, Schlüssel und PostgreSQL-Daten erhalten bleiben. Debian-Pakete und APT-Veröffentlichung sind noch nicht verfügbar.

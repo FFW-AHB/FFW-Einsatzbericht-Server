@@ -72,6 +72,7 @@ func (s *server) attempt(w http.ResponseWriter, r *http.Request, account string)
 }
 
 func (s *server) routes(mux *http.ServeMux) {
+	s.resourceRoutes(mux)
 	mux.HandleFunc("GET /{$}", s.full(false, s.workspace))
 	mux.HandleFunc("POST /login", s.login)
 	mux.HandleFunc("GET /login/otp", s.challenge)

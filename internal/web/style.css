@@ -40,4 +40,15 @@ tbody tr + tr { border-top: 1px solid #dce3e8; }
 .secret, .codes { background: #e7eef4; }
 .secret { padding: .3rem .5rem; border-radius: .35rem; user-select: all; }
 .codes { padding-block: .7rem; width: fit-content; padding-inline-end: 2rem; }
+.admin-nav { display: flex; flex-wrap: wrap; gap: .35rem; padding-block-end: .6rem; border-bottom: 1px solid #ced8de; }
+.admin-nav a { min-height: 2.75rem; align-content: center; padding-inline: .75rem; border-radius: .35rem; }
+.admin-nav a[aria-current] { background: #e1edf4; color: #003e5d; font-weight: 700; }
+.admin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .85rem; }
+.admin-grid .panel, .resource-list .panel { margin: 0; max-width: none; min-width: 0; }
+.admin-grid p { margin-block: 0; }
+.resource-list { max-width: 50rem; display: grid; gap: .65rem; list-style: none; padding: 0; }
+.resource-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .5rem 1rem; }
+.resource-row h2 { margin: 0; min-width: 0; }
+.state-pill { background: #e7eef4; padding: .2rem .65rem; border-radius: 1rem; font-size: .9rem; }
+.bundle-contents { padding-inline-start: 1.25rem; }
 @media (max-width: 35rem) { .top nav { margin-inline-start: 0; } }

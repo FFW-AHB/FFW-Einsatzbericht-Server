@@ -135,7 +135,7 @@ func InviteURL(origin, raw string) string {
 	return strings.TrimSuffix(origin, "/") + "/setup?token=" + url.QueryEscape(raw)
 }
 
-func (s *server) serve(w http.ResponseWriter, r *http.Request, next http.Handler) {
+func (s *server) serve(w http.ResponseWriter, r *http.Request, mux *http.ServeMux) {
 	h := w.Header()
 	h.Set("Cache-Control", "no-store")
 	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
@@ -158,6 +158,15 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request, next http.Handler
 			return
 		}
 		media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+		if r.URL.Path == bundleUploadPath {
+			if err != nil || media != "multipart/form-data" {
+				s.message(w, r, 415, "Wählen Sie eine Vorlagendatei zum Hochladen aus.")
+				return
+			}
+			r.Body = http.MaxBytesReader(w, r.Body, bundleRequestLimit)
+			mux.ServeHTTP(w, r)
+			return
+		}
 		if err != nil || media != "application/x-www-form-urlencoded" {
 			s.message(w, r, 415, "Unbekanntes Formularformat.")
 			return
@@ -179,8 +188,28 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request, next http.Handler
 			}
 		}
 	}
-	next.ServeHTTP(w, r)
+	if fallback, pattern := mux.Handler(r); pattern == "" {
+		// Keep the mux's status and Allow header, not its English error body.
+		result := &routingError{header: h}
+		fallback.ServeHTTP(result, r)
+		if result.status == http.StatusMethodNotAllowed {
+			s.message(w, r, result.status, "Diese Anfragemethode ist hier nicht erlaubt.")
+		} else {
+			s.message(w, r, http.StatusNotFound, "Diese Seite wurde nicht gefunden.")
+		}
+		return
+	}
+	mux.ServeHTTP(w, r)
 }
+
+type routingError struct {
+	header http.Header
+	status int
+}
+
+func (e *routingError) Header() http.Header         { return e.header }
+func (e *routingError) WriteHeader(status int)      { e.status = status }
+func (e *routingError) Write(p []byte) (int, error) { return len(p), nil }
 
 func (s *server) sameOrigin(r *http.Request) bool {
 	origins := r.Header.Values("Origin")
@@ -212,9 +241,20 @@ type page struct {
 	Roles                             []roleView
 	Token, Link, SetupKey, Enrollment string
 	Recovery                          []string
+	AdminSection                      string
+	Vehicles                          []store.Vehicle
+	Vehicle                           store.Vehicle
+	Bundles                           []store.Bundle
+	Bundle                            store.Bundle
 }
 
 func (s *server) render(w http.ResponseWriter, r *http.Request, status int, p page) {
+	if p.Admin && p.AdminSection == "" {
+		if strings.HasPrefix(r.URL.Path, "/admin/members") {
+			p.AdminSection = "members"
+		}
+	}
+	w.Header().Set("Content-Language", "de")
 	var body bytes.Buffer
 	if err := s.tmpl.ExecuteTemplate(&body, "page", p); err != nil {
 		http.Error(w, "Seite konnte nicht angezeigt werden.", 500)

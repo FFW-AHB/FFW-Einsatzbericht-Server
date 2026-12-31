@@ -89,6 +89,48 @@ func request(h http.Handler, method, path, origin string, values url.Values, coo
 	return w
 }
 
+func TestAdminNavigationListsResourceAreas(t *testing.T) {
+	s := newTestStore()
+	s.a.Role = 3
+	h, err := New(s, testOrigin, make([]byte, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := request(h, "POST", "/login", testOrigin, url.Values{"username": {"crew"}, "password": {"geeignetes-passwort"}}, nil)
+	if w.Code != 303 || len(w.Result().Cookies()) != 1 {
+		t.Fatalf("login: %d", w.Code)
+	}
+	w = request(h, "GET", "/admin", "", nil, w.Result().Cookies()[0])
+	for _, text := range []string{"Mannschaft", "Fahrzeuge", "Berichtsvorlagen", `href="/admin/members"`, `href="/admin/vehicles"`, `href="/admin/templates"`} {
+		if w.Code != 200 || !strings.Contains(w.Body.String(), text) {
+			t.Errorf("admin overview: %d, missing %s", w.Code, text)
+		}
+	}
+}
+
+func TestRoutingErrorsInGerman(t *testing.T) {
+	h, err := New(newTestStore(), testOrigin, make([]byte, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		method, path, text, allow string
+		status                    int
+	}{
+		{"GET", "/unbekannt", "Diese Seite wurde nicht gefunden.", "", 404},
+		{"GET", "/logout", "Diese Anfragemethode ist hier nicht erlaubt.", "POST", 405},
+		{"HEAD", "/unbekannt", "", "", 404},
+	} {
+		w := request(h, tc.method, tc.path, "", nil, nil)
+		if w.Code != tc.status || w.Header().Get("Allow") != tc.allow || w.Header().Get("Content-Language") != "de" {
+			t.Errorf("%s %s: %d %v", tc.method, tc.path, w.Code, w.Header())
+		}
+		if tc.method == "HEAD" && w.Body.Len() != 0 || tc.method != "HEAD" && (!strings.Contains(w.Body.String(), `lang="de"`) || !strings.Contains(w.Body.String(), tc.text)) {
+			t.Errorf("%s %s: unexpected response body: %q", tc.method, tc.path, w.Body.String())
+		}
+	}
+}
+
 func TestLoginSurface(t *testing.T) {
 	h, err := New(newTestStore(), testOrigin, make([]byte, 32))
 	if err != nil {

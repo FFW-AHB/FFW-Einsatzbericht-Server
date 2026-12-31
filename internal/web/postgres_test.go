@@ -111,6 +111,7 @@ func TestPostgresWebAccountSurvivesRestartAndRevocation(t *testing.T) {
 	if w := request(h, "GET", "/admin/members", "", nil, crew); w.Code != 403 {
 		t.Fatalf("non-admin admin page: %d", w.Code)
 	}
+	t.Run("Stammdaten und Vorlagen", func(t *testing.T) { checkResourceWorkflow(t, h, admin, crew) })
 	body, _, _ = form("/account/totp/start", url.Values{"password": {password}}, crew, 200)
 	seed := match(`<code class="secret">([A-Z2-7]+)</code>`, body)
 	enrollment := match(`name="enrollment" value="([A-Za-z0-9_-]+)"`, body)

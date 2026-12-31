@@ -1,0 +1,75 @@
+{{define "admin-nav"}}
+<nav class="admin-nav" aria-label="Verwaltung">
+  <a href="/admin"{{if eq .AdminSection "overview"}} aria-current="page"{{end}}>Übersicht</a>
+  <a href="/admin/members"{{if eq .AdminSection "members"}} aria-current="location"{{end}}>Mannschaft</a>
+  <a href="/admin/vehicles"{{if eq .AdminSection "vehicles"}} aria-current="location"{{end}}>Fahrzeuge</a>
+  <a href="/admin/templates"{{if eq .AdminSection "templates"}} aria-current="location"{{end}}>Berichtsvorlagen</a>
+</nav>
+{{end}}
+
+{{define "admin-overview"}}
+<p>Verwalten Sie die Stammdaten und Berichtsvorlagen Ihrer Feuerwehr.</p>
+<div class="admin-grid">
+  <section class="panel"><h2><a href="/admin/members">Mannschaft</a></h2><p>Mitglieder, Altersgruppen und Zugänge verwalten.</p></section>
+  <section class="panel"><h2><a href="/admin/vehicles">Fahrzeuge</a></h2><p>Fahrzeugbezeichnungen für Einsatzberichte pflegen.</p></section>
+  <section class="panel"><h2><a href="/admin/templates">Berichtsvorlagen</a></h2><p>Vorlagenpakete für die Feuerwehr-Einsatzbericht-App verwalten.</p></section>
+</div>
+{{end}}
+
+{{define "vehicles"}}
+<p class="actions"><a class="button" href="/admin/vehicles/new">Fahrzeug anlegen</a></p>
+{{if .Vehicles}}
+<ul class="resource-list">
+  {{range .Vehicles}}<li class="panel resource-row"><strong>{{.Name}}</strong><a href="/admin/vehicles/{{.ID}}" aria-label="{{.Name}} bearbeiten">Bearbeiten</a></li>{{end}}
+</ul>
+{{else}}<p>Noch keine Fahrzeuge vorhanden.</p>{{end}}
+{{end}}
+
+{{define "vehicle"}}
+<p><a href="/admin/vehicles">Zur Fahrzeugliste</a></p>
+<form class="panel fields" method="post" action="{{if .Vehicle.ID}}/admin/vehicles/{{.Vehicle.ID}}{{else}}/admin/vehicles/new{{end}}" novalidate>
+  <label>Fahrzeugbezeichnung<input name="name" value="{{.Vehicle.Name}}" maxlength="100" required></label>
+  <div><button type="submit">Fahrzeug speichern</button></div>
+</form>
+{{if .Vehicle.ID}}<p><a href="/admin/vehicles/{{.Vehicle.ID}}/delete">Fahrzeug löschen</a></p>{{end}}
+{{end}}
+
+{{define "vehicle-delete"}}
+<p>Soll das Fahrzeug <strong>{{.Vehicle.Name}}</strong> aus der Fahrzeugliste gelöscht werden?</p>
+<form method="post" action="/admin/vehicles/{{.Vehicle.ID}}/delete" class="actions">
+  <input type="hidden" name="confirm" value="1"><a href="/admin/vehicles/{{.Vehicle.ID}}">Abbrechen</a><button type="submit" class="danger">Fahrzeug endgültig löschen</button>
+</form>
+{{end}}
+
+{{define "bundles"}}
+<p>Hochgeladene Vorlagenpakete lassen sich herunterladen und anschließend manuell in der App importieren. Ein automatischer Abgleich mit der App ist noch nicht verfügbar.</p>
+<form class="panel fields" method="post" action="/admin/templates/upload" enctype="multipart/form-data" novalidate>
+  <label>Vorlagenpaket (.ffwt)<input type="file" name="bundle" accept=".ffwt" aria-describedby="bundle-hint" required></label>
+  <p class="hint" id="bundle-hint">Höchstens 10 MiB. Das Paket wird beim Hochladen geprüft und zunächst als inaktiv gespeichert.</p>
+  <div><button type="submit">Vorlagenpaket hochladen</button></div>
+</form>
+{{if .Bundles}}
+<ul class="resource-list">
+  {{range .Bundles}}
+  <li class="panel bundle-card">
+    <div class="resource-row"><h2>{{.Filename}}</h2><span class="state-pill">{{if .Active}}Aktiv{{else}}Inaktiv{{end}}</span></div>
+    <ul class="bundle-contents">{{range .Templates}}<li>{{.Name}} <span class="hint">· Version {{.Version}}</span></li>{{end}}</ul>
+    <div class="actions">
+      <a href="/admin/templates/{{.ID}}/download" aria-label="{{.Filename}} herunterladen">Herunterladen</a>
+      <form method="post" action="/admin/templates/{{.ID}}/state">
+        <button type="submit" class="quiet" name="active" value="{{if .Active}}0{{else}}1{{end}}" aria-label="{{.Filename}} {{if .Active}}deaktivieren{{else}}aktivieren{{end}}">{{if .Active}}Deaktivieren{{else}}Aktivieren{{end}}</button>
+      </form>
+      <a href="/admin/templates/{{.ID}}/delete" aria-label="{{.Filename}} löschen">Löschen</a>
+    </div>
+  </li>
+  {{end}}
+</ul>
+{{else}}<p>Noch keine Vorlagenpakete vorhanden.</p>{{end}}
+{{end}}
+
+{{define "bundle-delete"}}
+<p>Soll das Vorlagenpaket <strong>{{.Bundle.Filename}}</strong> vom Server gelöscht werden? Bereits in der App installierte Vorlagen bleiben unverändert.</p>
+<form method="post" action="/admin/templates/{{.Bundle.ID}}/delete" class="actions">
+  <input type="hidden" name="confirm" value="1"><a href="/admin/templates">Abbrechen</a><button type="submit" class="danger">Vorlagenpaket endgültig löschen</button>
+</form>
+{{end}}

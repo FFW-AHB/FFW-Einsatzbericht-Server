@@ -1,27 +1,58 @@
-# FFW-Einsatzbericht Server
+# FFW-Einsatzbericht-Server
 
-A Go server with a German-language web interface for FFW-Einsatzbericht account and member management. This is the server-only phase; this repository does not ship a desktop or mobile app update or client synchronization.
+Der FFW-Einsatzbericht-Server ergänzt die [Feuerwehr-Einsatzbericht-App](https://github.com/FFW-AHB/FFW-Einsatzbericht) um eine zentrale Verwaltung. In der deutschsprachigen Weboberfläche lassen sich Mannschaft, Fahrzeuge und Berichtsvorlagen pflegen. `.ffwt`-Vorlagenpakete können heruntergeladen und manuell in die App importiert werden. Der Arbeitsbereich ist vorbereitet; die automatische App-Anbindung und die Verarbeitung von Einsatzberichten sind noch nicht verfügbar.
 
-## Access and accounts
+## Voraussetzungen
 
-| Access level | App access | Web workspace | Administration |
-| --- | --- | --- | --- |
-| None | No | No | No |
-| App | Yes | No | No |
-| App + workspace | Yes | Yes | No |
-| App + workspace + admin | Yes | Yes | Yes |
+- Git und Go ab Version 1.25 zum Erstellen des Servers
+- Eine vorbereitete PostgreSQL-Datenbank mit einem eigenen Datenbankkonto, das Tabellen im vorgesehenen Schema anlegen und ändern darf. Getestet wird mit PostgreSQL 15.
+- Für den produktiven Betrieb: ein lokaler Reverse-Proxy mit HTTPS. Die folgenden Befehle starten den Server nur lokal zum Ausprobieren.
 
-These are cumulative access levels, not independent permissions. Administrators manage members, including their date of birth. A member record is distinct from a login account. TOTP (authenticator-app codes) is optional per account and off by default.
+## Installation aus dem Quellcode
 
-## Build and test
+Ein Debian-Paket steht noch nicht zur Verfügung.
 
-Requires Go 1.25 or newer. The server requires PostgreSQL; CI tests against PostgreSQL 15.
+1. Projekt herunterladen und Server erstellen:
 
-```sh
-go build -o ffw-einsatzbericht-server ./cmd/ffw-einsatzbericht-server
-go test ./...
-```
+   ```sh
+   git clone https://github.com/FFW-AHB/FFW-Einsatzbericht-Server.git
+   cd FFW-Einsatzbericht-Server
+   go build -o ffw-einsatzbericht-server ./cmd/ffw-einsatzbericht-server
+   ```
 
-To include database integration tests locally, set `FFW_TEST_DATABASE_URL` to a **disposable test database**, never to a live installation or any database with data to keep. With the variable unset, PostgreSQL integration tests are skipped.
+2. Die eigene Datenbankverbindung und die lokale Adresse in derselben Shell hinterlegen. Die Verbindungsadresse enthält gegebenenfalls Zugangsdaten und gehört nicht ins Repository oder in die Shell-Historie.
 
-See the [operations guide](docs/OPERATIONS.md) for configuration, first-admin setup, TOTP recovery, backups, upgrades and rollback. Debian packaging and APT publication are not part of this phase.
+   ```sh
+   printf 'PostgreSQL-Verbindungsadresse: '
+   read -r FFW_DATABASE_URL
+   export FFW_DATABASE_URL
+   export FFW_ORIGIN='http://127.0.0.1:8080'
+   export FFW_LISTEN='127.0.0.1:8080'
+   export FFW_TOTP_KEY_FILE="$HOME/.config/ffw-einsatzbericht-server/totp.key"
+   ```
+
+3. **Nur bei einer Neuinstallation** den Schlüssel für die optionale Zwei-Faktor-Anmeldung erzeugen. Der Befehl überschreibt keine vorhandene Schlüsseldatei. Bewahren Sie den Schlüssel auch bei späteren Aktualisierungen auf.
+
+   ```sh
+   mkdir -p "$HOME/.config/ffw-einsatzbericht-server"
+   (umask 077; set -C; ./ffw-einsatzbericht-server keygen > "$FFW_TOTP_KEY_FILE")
+   ```
+
+4. Den ersten Administrator einrichten und den Server starten. Ersetzen Sie die Beispieldaten durch die gewünschten Angaben.
+
+   ```sh
+   ./ffw-einsatzbericht-server bootstrap -first Erika -last Muster -birth 1990-01-01 -username erika
+   ./ffw-einsatzbericht-server serve
+   ```
+
+   Öffnen Sie den ausgegebenen Einmallink im Browser, um das Passwort zu setzen. Danach ist die Weboberfläche unter <http://127.0.0.1:8080> erreichbar. Geben Sie den Link nur vertraulich weiter, falls Sie das Konto für eine andere Person einrichten.
+
+## Betrieb und Entwicklung
+
+Die [Betriebsanleitung](docs/OPERATIONS.md) beschreibt den produktiven Betrieb mit HTTPS, die Kontowiederherstellung, Datensicherung und Aktualisierungen. Beim Start wendet der Server ausstehende Datenbankmigrationen automatisch an.
+
+Die Tests starten Sie mit `go test ./...`. Für die PostgreSQL-Integrationstests muss `FFW_TEST_DATABASE_URL` auf eine separate, entbehrliche Testdatenbank zeigen.
+
+## Lizenz
+
+Siehe [LICENSE](LICENSE).

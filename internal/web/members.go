@@ -12,7 +12,7 @@ import (
 	"github.com/FFW-AHB/FFW-Einsatzbericht-Server/internal/store"
 )
 
-var rightNames = [...]string{"Keine", "Nur App", "App + Web", "App + Web + Admin"}
+var rightNames = [...]string{"Kein Zugriff", "Nur App", "App und Arbeitsbereich", "App, Arbeitsbereich und Verwaltung"}
 
 type roleView struct {
 	Value    int

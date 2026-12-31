@@ -1,7 +1,7 @@
 {{define "page"}}<!doctype html>
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{{.Title}} · Feuerwehr-Einsatzbericht</title><link rel="stylesheet" href="/style.css"></head>
-<body><header><div class="wrap top"><a class="brand" href="/">Feuerwehr-Einsatzbericht</a>{{if .User}}<nav aria-label="Hauptnavigation"><a href="/">Arbeitsbereich</a>{{if .Admin}}<a href="/admin/members">Mitglieder</a>{{end}}<a href="/account">Mein Konto</a></nav><form method="post" action="/logout"><button class="quiet" type="submit">Abmelden</button></form>{{end}}</div></header>
-<main class="wrap"><h1>{{.Title}}</h1>{{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}{{if .Notice}}<p class="notice" role="status">{{.Notice}}</p>{{end}}
+<body><header><div class="wrap top"><a class="brand" href="/">Feuerwehr-Einsatzbericht</a>{{if .User}}<nav aria-label="Hauptnavigation"><a href="/">Arbeitsbereich</a>{{if .Admin}}<a href="/admin">Verwaltung</a>{{end}}<a href="/account">Mein Konto</a></nav><form method="post" action="/logout"><button class="quiet" type="submit">Abmelden</button></form>{{end}}</div></header>
+<main class="wrap">{{if .AdminSection}}{{template "admin-nav" .}}{{end}}<h1>{{.Title}}</h1>{{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}{{if .Notice}}<p class="notice" role="status">{{.Notice}}</p>{{end}}
 {{if eq .View "login"}}
 <form class="panel fields" method="post" action="/login" novalidate>
 <label>Benutzername<input name="username" autocomplete="username" maxlength="64" required></label>
@@ -15,29 +15,37 @@
 <label>Passwort wiederholen<input type="password" name="confirm" autocomplete="new-password" required></label>
 <div><button type="submit">Passwort speichern</button></div></form>
 {{else if eq .View "otp"}}
-<p>Geben Sie den aktuellen Code aus Ihrer Authenticator-App oder einen Wiederherstellungscode ein.</p>
+<p>Geben Sie den aktuellen Einmalcode oder einen Wiederherstellungscode ein.</p>
 <form class="panel fields" method="post" action="/login/otp" novalidate>{{template "login-code" .}}<div><button type="submit">Anmeldung abschließen</button></div></form>
 <form class="actions" method="post" action="/logout"><button class="quiet" type="submit">Anmeldung abbrechen</button></form>
 {{else if eq .View "account"}}
 <p>Angemeldet als <strong>{{.User}}</strong>.</p>
 <section class="panel"><h2>Zwei-Faktor-Anmeldung</h2>
-{{if .TOTP}}<p>Aktiv. Zur Deaktivierung benötigen Sie Ihr Passwort und einen aktuellen Code aus der Authenticator-App.</p>
+{{if .TOTP}}<p>Aktiv. Zum Ausschalten benötigen Sie Ihr Passwort und einen aktuellen Einmalcode.</p>
 <form class="fields" method="post" action="/account/totp/disable" novalidate>{{template "password" .}}{{template "totp-code" .}}<div><button class="danger" type="submit">Zwei-Faktor-Anmeldung deaktivieren</button></div></form>
-{{else}}<p>Nicht aktiv. Mit einer Authenticator-App können Sie Ihr Konto zusätzlich schützen.</p>
+{{else}}<p>Nicht aktiv. Mit einer App für Einmalcodes können Sie Ihr Konto zusätzlich schützen.</p>
 <form class="fields" method="post" action="/account/totp/start" novalidate>{{template "password" .}}<div><button type="submit">Einrichtung beginnen</button></div></form>{{end}}</section>
 {{else if eq .View "enroll"}}
-<p>In Ihrer Authenticator-App einen zeitbasierten Eintrag (TOTP) für <strong>{{.User}}</strong> anlegen. Verwenden Sie den folgenden Schlüssel, sechs Ziffern, 30 Sekunden und SHA-1 (die üblichen Voreinstellungen). Die Einrichtung läuft in zehn Minuten ab.</p>
+<p>Legen Sie in Ihrer App für Einmalcodes einen zeitbasierten Eintrag (TOTP) für <strong>{{.User}}</strong> an. Verwenden Sie den folgenden Schlüssel, sechs Ziffern, 30 Sekunden und SHA-1 (die üblichen Voreinstellungen). Die Einrichtung läuft in zehn Minuten ab.</p>
 <p><code class="secret">{{.SetupKey}}</code></p>
 <form class="panel fields" method="post" action="/account/totp/enable" novalidate>
 <input type="hidden" name="enrollment" value="{{.Enrollment}}">
 {{template "password" .}}{{template "totp-code" .}}<div class="actions"><a href="/account">Abbrechen</a><button type="submit">Zwei-Faktor-Anmeldung aktivieren</button></div></form>
 {{else if eq .View "recovery"}}
-<p>Diese Codes werden nur hier angezeigt. Bewahren Sie sie sicher getrennt von Ihrer Authenticator-App auf. Jeder Code funktioniert nur einmal.</p>
+<p>Diese Codes werden nur hier angezeigt. Bewahren Sie sie sicher getrennt von Ihrer App für Einmalcodes auf. Jeder Code funktioniert nur einmal.</p>
 <ul class="codes">{{range .Recovery}}<li><code>{{.}}</code></li>{{end}}</ul><p><a href="/login">Weiter zur Anmeldung</a></p>
+{{else if eq .View "workspace"}}
+<p>Der Arbeitsbereich ist eingerichtet. Einsatzberichte können hier noch nicht verarbeitet werden.</p>
+{{else if eq .View "admin"}}{{template "admin-overview" .}}
+{{else if eq .View "vehicles"}}{{template "vehicles" .}}
+{{else if eq .View "vehicle"}}{{template "vehicle" .}}
+{{else if eq .View "vehicle-delete"}}{{template "vehicle-delete" .}}
+{{else if eq .View "bundles"}}{{template "bundles" .}}
+{{else if eq .View "bundle-delete"}}{{template "bundle-delete" .}}
 {{else if eq .View "members"}}
 <p class="actions"><a class="button" href="/admin/members/new">Mitglied anlegen</a></p>
 {{if .Members}}<div class="table-scroll" role="region" aria-label="Mitgliederliste" tabindex="0"><table><thead><tr><th scope="col">Name</th><th scope="col">Alter</th><th scope="col">Zugriffsrechte</th><th scope="col">Web-Konto</th><th scope="col">Aktion</th></tr></thead><tbody>
-{{range .Members}}<tr><th scope="row">{{.First}} {{.Last}}</th><td>{{.Age}}</td><td>{{.Rights}}</td><td>{{.Status}}{{if .TOTP}} · 2FA{{end}}</td><td><a href="{{.Path}}" aria-label="{{.First}} {{.Last}} bearbeiten">Bearbeiten</a></td></tr>{{end}}
+{{range .Members}}<tr><th scope="row">{{.First}} {{.Last}}</th><td>{{.Age}}</td><td>{{.Rights}}</td><td>{{.Status}}{{if .TOTP}} · Zwei-Faktor-Anmeldung aktiv{{end}}</td><td><a href="{{.Path}}" aria-label="{{.First}} {{.Last}} bearbeiten">Bearbeiten</a></td></tr>{{end}}
 </tbody></table></div>{{else}}<p>Noch keine Mitglieder vorhanden.</p>{{end}}
 {{else if eq .View "member"}}
 <p><a href="/admin/members">Zur Mitgliederliste</a></p>
@@ -46,12 +54,12 @@
 <label>Nachname<input name="last" value="{{.Member.Last}}" maxlength="100" required></label>
 <label>Geburtsdatum<input type="date" name="birth" min="1900-01-01" value="{{.Member.Birth}}" required></label>
 <label>Zugriffsrechte<select name="role" aria-describedby="rights-hint">{{range .Roles}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
-<p id="rights-hint" class="hint">Zum Entziehen des Webzugangs „Nur App“ oder „Keine“ speichern. Das Mitglied bleibt dabei erhalten.</p><div><button type="submit">Mitglied speichern</button></div></form>
+<p id="rights-hint" class="hint">Zum Entziehen des Webzugangs „Nur App“ oder „Kein Zugriff“ speichern. Das Mitglied bleibt dabei erhalten.</p><div><button type="submit">Mitglied speichern</button></div></form>
 {{if .Member.ID}}
 {{if .Member.Web}}<section class="panel"><h2>Web-Konto</h2><p>{{.Member.Status}}</p>
 <form class="fields" method="post" action="{{.Member.Path}}/invite" novalidate>
 <label>Benutzername<input name="username" value="{{.Member.Username}}" maxlength="64" required></label>
-{{if .Member.TOTP}}<label class="check"><input type="checkbox" name="reset_otp" value="1"> Auch Zwei-Faktor-Anmeldung zurücksetzen (bei Verlust der App und Wiederherstellungscodes)</label>{{end}}
+{{if .Member.TOTP}}<label class="check"><input type="checkbox" name="reset_otp" value="1"> Auch Zwei-Faktor-Anmeldung zurücksetzen (wenn weder Einmal- noch Wiederherstellungscodes verfügbar sind)</label>{{end}}
 <p class="hint">Bei einem bestehenden Konto wird der Webzugang bis zum Einlösen des neuen Links gesperrt. Aktive Sitzungen enden.</p>
 <div><button type="submit">{{if .Member.Ready}}Einmaligen Rücksetzlink erstellen{{else}}Einmaligen Einrichtungslink erstellen{{end}}</button></div></form></section>{{end}}
 <section class="panel"><h2>Mitglied löschen</h2><p>Das Löschen entfernt den gesamten Mitgliedseintrag, nicht nur den Zugang.</p><a href="{{.Member.Path}}/delete">Zur Löschbestätigung</a></section>{{end}}
@@ -66,5 +74,5 @@
 {{end}}
 </main></body></html>{{end}}
 {{define "password"}}<label>Passwort<input type="password" name="password" autocomplete="current-password" required></label>{{end}}
-{{define "totp-code"}}<label>Code aus der Authenticator-App<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label>{{end}}
-{{define "login-code"}}<label>Authenticator- oder Wiederherstellungscode<input name="code" autocomplete="one-time-code" maxlength="32" spellcheck="false" autocapitalize="none" required></label>{{end}}
+{{define "totp-code"}}<label>Einmalcode<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label>{{end}}
+{{define "login-code"}}<label>Einmalcode oder Wiederherstellungscode<input name="code" autocomplete="one-time-code" maxlength="32" spellcheck="false" autocapitalize="none" required></label>{{end}}

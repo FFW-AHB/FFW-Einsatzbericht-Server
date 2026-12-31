@@ -1,4 +1,4 @@
-name: Server tests
+name: Servertests
 
 on:
   push:
@@ -36,13 +36,13 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: '1.25.x'
-      - name: Verify modules and vet
+      - name: Module und Quellcode prüfen
         run: |
           go mod verify
           go vet -mod=readonly ./...
-      - name: Run tests with PostgreSQL
+      - name: Tests mit PostgreSQL ausführen
         env:
           FFW_TEST_DATABASE_URL: postgres://ffw_ci:ffw_ci_only@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/ffw_test?sslmode=disable
         run: go test -mod=readonly -count=1 ./...
-      - name: Build server
+      - name: Server erstellen
         run: go build -mod=readonly -o "$RUNNER_TEMP/ffw-einsatzbericht-server" ./cmd/ffw-einsatzbericht-server
