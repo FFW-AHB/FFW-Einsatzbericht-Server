@@ -45,6 +45,8 @@ Nutzen Sie im produktiven Betrieb die Dienstverwaltung statt des Starts im Vorde
 
 ## Fahrzeuge und Berichtsvorlagen verwalten
 
+Unter **Verwaltung → Fahrzeuge** ändern Sie die Reihenfolge am Ziehgriff wie in der App. Alternativ verschieben Sie ein Fahrzeug über die Schaltflächen ↑ und ↓. Jede Änderung wird sofort gespeichert. Neue Fahrzeuge werden unten angehängt; beim Umbenennen bleibt die Position erhalten.
+
 Unter **Verwaltung** finden Sie die Bereiche **Mannschaft**, **Fahrzeuge** und **Berichtsvorlagen**. Fahrzeuge werden über ihre Bezeichnung gepflegt. Berichtsvorlagen werden als unveränderte `.ffwt`-Dateien in PostgreSQL gespeichert und beim Hochladen geprüft. Ein Paket kann mehrere Vorlagen enthalten. Die Aktivierung gilt für das ganze Paket, ist zunächst aus und löst keine Übertragung aus. Auch ein inaktives Paket lässt sich herunterladen und anschließend manuell in die App importieren. Das Löschen auf dem Server verändert keine bereits installierten App-Vorlagen. Bei einer geänderten Vorlage muss eine neue Version vergeben werden; die Kennung und Version einer gelöschten Vorlage bleiben an den ursprünglichen Inhalt gebunden.
 
 Ein Vorlagenpaket darf höchstens 10 MiB groß sein. Lassen Sie am Reverse-Proxy für `POST /admin/templates/upload` mindestens 10 MiB plus 64 KiB für den Formularrahmen zu. Datenbanksicherungen enthalten auch die gespeicherten Vorlagenpakete.

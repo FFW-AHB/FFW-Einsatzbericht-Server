@@ -41,7 +41,7 @@ type Store interface {
 	SetTOTP(ctx context.Context, account store.Account, secret string, step int64, recovery []string) error
 }
 
-//go:embed templates/*.html style.css
+//go:embed templates/*.html style.css vehicle-order.js
 var assets embed.FS
 
 type server struct {
@@ -101,6 +101,17 @@ func newHandler(s Store, origin string, otpKey []byte, now func() time.Time) (ht
 	app := &server{store: s, origin: origin, secure: secure, aead: aead, tmpl: tmpl, css: css, posts: make(chan struct{}, 16), dummy: dummy, now: now}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /style.css", app.style)
+	mux.HandleFunc("GET /vehicle-order.js", func(w http.ResponseWriter, r *http.Request) {
+		script, err := assets.ReadFile("vehicle-order.js")
+		if err != nil {
+			app.message(w, r, 500, "Die Sortierfunktion konnte nicht geladen werden.")
+			return
+		}
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		if r.Method != http.MethodHead {
+			_, _ = w.Write(script)
+		}
+	})
 	mux.HandleFunc("GET /login", app.loginPage)
 	app.routes(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { app.serve(w, r, mux) }), nil
@@ -138,7 +149,11 @@ func InviteURL(origin, raw string) string {
 func (s *server) serve(w http.ResponseWriter, r *http.Request, mux *http.ServeMux) {
 	h := w.Header()
 	h.Set("Cache-Control", "no-store")
-	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+	csp := "default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+	if r.URL.Path == "/admin/vehicles" {
+		csp += "; script-src 'self'"
+	}
+	h.Set("Content-Security-Policy", csp)
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("X-Frame-Options", "DENY")
@@ -242,7 +257,7 @@ type page struct {
 	Token, Link, SetupKey, Enrollment string
 	Recovery                          []string
 	AdminSection                      string
-	Vehicles                          []store.Vehicle
+	Vehicles                          []vehicleRow
 	Vehicle                           store.Vehicle
 	Bundles                           []store.Bundle
 	Bundle                            store.Bundle

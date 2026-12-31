@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -38,10 +39,37 @@ func checkResourceWorkflow(t *testing.T, h http.Handler, admin, crew *http.Cooki
 		get(path, crew, 403)
 	}
 	get("/admin", admin, 200)
+	if w := get("/vehicle-order.js", admin, 200); !strings.Contains(w.Header().Get("Content-Type"), "javascript") {
+		t.Fatal("vehicle sorting script must be served as JavaScript")
+	}
 	post("/admin/vehicles/new", url.Values{"name": {"LF 20"}}, crew, 403)
 	post("/admin/vehicles/new", url.Values{"name": {"LF 20"}}, admin, 303)
 	post("/admin/vehicles/new", url.Values{"name": {" lf 20 "}}, admin, 409)
 	post("/admin/vehicles/1", url.Values{"name": {"HLF 20"}}, admin, 303)
+	post("/admin/vehicles/new", url.Values{"name": {"ELW 1"}}, admin, 303)
+	post("/admin/vehicles/new", url.Values{"name": {"MTW"}}, admin, 303)
+	listed := get("/admin/vehicles", admin, 200).Body.String()
+	if !strings.Contains(listed, `<input type="hidden" id="vehicle-drop" name="move" disabled>`) {
+		t.Fatal("drag value must use a disabled hidden field, not a focusable submit control")
+	}
+	vehicleID := func(name string) string {
+		t.Helper()
+		m := regexp.MustCompile(`(?s)data-vehicle-id="([0-9]+)"[^>]*>\s*<div class="vehicle-name">[^<]*(?:<span[^>]*>[^<]*</span>)?\s*<strong>` + regexp.QuoteMeta(name) + `</strong>`).FindStringSubmatch(listed)
+		if len(m) == 0 {
+			t.Fatalf("missing vehicle ID for %q", name)
+		}
+		return m[1]
+	}
+	mtw, elw := vehicleID("MTW"), vehicleID("ELW 1")
+	post("/admin/vehicles/order", url.Values{"move": {mtw + ":1:before"}}, crew, 403)
+	post("/admin/vehicles/order", url.Values{"move": {mtw + ":1:before"}}, admin, 303)
+	ordered := get("/admin/vehicles", admin, 200).Body.String()
+	if a, b, c := strings.Index(ordered, ">MTW<"), strings.Index(ordered, ">HLF 20<"), strings.Index(ordered, ">ELW 1<"); a < 0 || a >= b || b >= c {
+		t.Fatal("sorted order not returned")
+	}
+	post("/admin/vehicles/order", url.Values{"move": {mtw + ":" + mtw + ":before"}}, admin, 400)
+	post("/admin/vehicles/order", url.Values{"move": {mtw + ":999:after"}}, admin, 404)
+	post("/admin/vehicles/order", url.Values{"move": {mtw + ":" + elw + ":after"}}, admin, 303)
 	if got := get("/admin/vehicles", admin, 200).Body.String(); !strings.Contains(got, ">HLF 20<") {
 		t.Fatal("vehicle edit not shown")
 	}

@@ -19,9 +19,28 @@
 {{define "vehicles"}}
 <p class="actions"><a class="button" href="/admin/vehicles/new">Fahrzeug anlegen</a></p>
 {{if .Vehicles}}
-<ul class="resource-list">
-  {{range .Vehicles}}<li class="panel resource-row"><strong>{{.Name}}</strong><a href="/admin/vehicles/{{.ID}}" aria-label="{{.Name}} bearbeiten">Bearbeiten</a></li>{{end}}
-</ul>
+<form id="vehicle-order" method="post" action="/admin/vehicles/order">
+  {{if gt (len .Vehicles) 1}}<p class="hint" id="vehicle-order-help"><span id="vehicle-drag-help" hidden>Fahrzeuge am Griff ziehen oder </span><span id="vehicle-step-help">Mit den Pfeiltasten-Schaltflächen die Reihenfolge ändern.</span> Änderungen werden sofort gespeichert.</p>{{end}}
+  <input type="hidden" id="vehicle-drop" name="move" disabled>
+  <ol class="resource-list vehicle-order-list">
+  {{range .Vehicles}}
+    <li class="panel resource-row vehicle-row" id="vehicle-{{.ID}}" data-vehicle-id="{{.ID}}" tabindex="-1">
+      <div class="vehicle-name">
+        {{if or .Up .Down}}<span class="vehicle-grip" aria-hidden="true" hidden>⠿</span>{{end}}
+        <strong>{{.Name}}</strong>
+      </div>
+      <div class="actions vehicle-actions">
+        {{if or .Up .Down}}
+        <button type="submit" class="quiet vehicle-step" name="move" value="{{.ID}}:{{.Up}}:before" aria-label="{{.Name}} nach oben verschieben"{{if not .Up}} disabled{{end}}>↑</button>
+        <button type="submit" class="quiet vehicle-step" name="move" value="{{.ID}}:{{.Down}}:after" aria-label="{{.Name}} nach unten verschieben"{{if not .Down}} disabled{{end}}>↓</button>
+        {{end}}
+        <a href="/admin/vehicles/{{.ID}}" aria-label="{{.Name}} bearbeiten">Bearbeiten</a>
+      </div>
+    </li>
+  {{end}}
+  </ol>
+</form>
+{{if gt (len .Vehicles) 1}}<script src="/vehicle-order.js" defer></script>{{end}}
 {{else}}<p>Noch keine Fahrzeuge vorhanden.</p>{{end}}
 {{end}}
 

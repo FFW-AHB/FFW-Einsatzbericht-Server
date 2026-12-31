@@ -18,13 +18,16 @@ func TestMigrateResourcesPreservesAuthentication(t *testing.T) {
 		applied_at timestamptz NOT NULL DEFAULT clock_timestamp())`); err != nil {
 		t.Fatal(err)
 	}
-	for _, m := range files[:2] {
+	for _, m := range files[:3] {
 		if _, err := db.ExecContext(ctx, m.body); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := db.ExecContext(ctx, `INSERT INTO schema_migrations(version,checksum) VALUES($1,$2)`, m.version, m.checksum); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO vehicles(name,name_key) VALUES('MTW','MTW'),('ELW','ELW'),('HLF','HLF')`); err != nil {
+		t.Fatal(err)
 	}
 	s := &Store{DB: db}
 	invite, recovery, oldSession := digest("legacy invite"), digest("legacy recovery"), digest("legacy session")
@@ -59,8 +62,12 @@ func TestMigrateResourcesPreservesAuthentication(t *testing.T) {
 		t.Fatal(err)
 	}
 	var version int
-	if err := pool.QueryRowContext(ctx, `SELECT max(version) FROM schema_migrations`).Scan(&version); err != nil || version != 3 {
+	if err := pool.QueryRowContext(ctx, `SELECT max(version) FROM schema_migrations`).Scan(&version); err != nil || version != len(files) {
 		t.Fatalf("schema version: %d, %v", version, err)
+	}
+	vehicles, err := upgraded.Vehicles(ctx)
+	if err != nil || len(vehicles) != 3 || vehicles[0] != (Vehicle{1, "MTW"}) || vehicles[1] != (Vehicle{2, "ELW"}) || vehicles[2] != (Vehicle{3, "HLF"}) {
+		t.Fatalf("migration changed vehicle IDs or the existing order: %v, %v", vehicles, err)
 	}
 	after, err := upgraded.Account(ctx, "admin")
 	if err != nil || before != after || after.ID != admin || after.Role != 3 {

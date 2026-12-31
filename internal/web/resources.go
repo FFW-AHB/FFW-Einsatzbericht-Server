@@ -22,6 +22,7 @@ type resourceStore interface {
 	Vehicles(context.Context) ([]store.Vehicle, error)
 	SaveVehicle(context.Context, int64, int64, string) (int64, error)
 	DeleteVehicle(context.Context, int64, int64) error
+	MoveVehicle(context.Context, int64, int64, int64, bool) error
 	Bundles(context.Context) ([]store.Bundle, error)
 	Bundle(context.Context, int64) (store.Bundle, error)
 	SaveBundle(context.Context, int64, store.Bundle) (int64, error)
@@ -45,6 +46,7 @@ func (s *server) resourceRoutes(mux *http.ServeMux) {
 	}))
 	routes := map[string]func(http.ResponseWriter, *http.Request, store.Account){
 		"GET /admin/vehicles":                ui.listVehicles,
+		"POST /admin/vehicles/order":         ui.moveVehicle,
 		"GET /admin/vehicles/new":            ui.vehicleForm,
 		"POST /admin/vehicles/new":           ui.saveVehicle,
 		"GET /admin/vehicles/{id}":           ui.vehicleForm,
@@ -84,15 +86,52 @@ func (s resourcePages) resourceID(w http.ResponseWriter, r *http.Request) (int64
 	return id, true
 }
 
+type vehicleRow struct {
+	store.Vehicle
+	Up, Down int64
+}
+
 func (s resourcePages) listVehicles(w http.ResponseWriter, r *http.Request, a store.Account) {
 	p := resourcePage(a, "vehicles", "vehicles", "Fahrzeuge")
-	var err error
-	p.Vehicles, err = s.db.Vehicles(r.Context())
+	vehicles, err := s.db.Vehicles(r.Context())
 	if err != nil {
 		s.storeError(w, r, err)
 		return
 	}
+	for i, v := range vehicles {
+		row := vehicleRow{Vehicle: v}
+		if i > 0 {
+			row.Up = vehicles[i-1].ID
+		}
+		if i+1 < len(vehicles) {
+			row.Down = vehicles[i+1].ID
+		}
+		p.Vehicles = append(p.Vehicles, row)
+	}
 	s.render(w, r, 200, p)
+}
+
+func (s resourcePages) moveVehicle(w http.ResponseWriter, r *http.Request, a store.Account) {
+	parts := strings.SplitN(r.PostForm.Get("move"), ":", 3)
+	if len(parts) != 3 || (parts[2] != "before" && parts[2] != "after") {
+		s.storeError(w, r, store.ErrInvalid)
+		return
+	}
+	id, err := strconv.ParseInt(parts[0], 10, 64)
+	target, targetErr := strconv.ParseInt(parts[1], 10, 64)
+	if err != nil || targetErr != nil {
+		s.storeError(w, r, store.ErrInvalid)
+		return
+	}
+	if err := s.db.MoveVehicle(r.Context(), a.ID, id, target, parts[2] == "after"); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			s.message(w, r, 404, "Eines der Fahrzeuge ist nicht mehr vorhanden. Öffnen Sie die Fahrzeugliste erneut.")
+			return
+		}
+		s.storeError(w, r, err)
+		return
+	}
+	redirect(w, "/admin/vehicles#vehicle-"+strconv.FormatInt(id, 10))
 }
 
 func (s resourcePages) findVehicle(w http.ResponseWriter, r *http.Request) (store.Vehicle, bool) {
