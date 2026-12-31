@@ -1,0 +1,48 @@
+name: Server tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GOTOOLCHAIN: local
+    services:
+      postgres:
+        image: postgres:15
+        # Synthetic credentials for this disposable runner-local database only.
+        env:
+          POSTGRES_USER: ffw_ci
+          POSTGRES_PASSWORD: ffw_ci_only
+          POSTGRES_DB: ffw_test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U ffw_ci -d ffw_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.25.x'
+      - name: Verify modules and vet
+        run: |
+          go mod verify
+          go vet -mod=readonly ./...
+      - name: Run tests with PostgreSQL
+        env:
+          FFW_TEST_DATABASE_URL: postgres://ffw_ci:ffw_ci_only@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/ffw_test?sslmode=disable
+        run: go test -mod=readonly -count=1 ./...
+      - name: Build server
+        run: go build -mod=readonly -o "$RUNNER_TEMP/ffw-einsatzbericht-server" ./cmd/ffw-einsatzbericht-server
