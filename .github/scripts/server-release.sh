@@ -146,13 +146,17 @@ publish() (
             [[ -n $id ]] || continue
             api "releases/$id" --method DELETE >/dev/null
         done <<<"$drafts"
-        # --verify-tag refuses to create a release for a nonexistent tag.
-        gh release create "$tag" --repo "$repo" --draft --verify-tag --title "$tag" \
-            --notes "$marker" --generate-notes >/dev/null
-        matches=$(releases | jq -ce --arg tag "$tag" --arg marker "$marker" \
-            '[.[] | select(.tag_name == $tag)] | select(length == 1 and .[0].draft == true and (.[0].body | startswith($marker))) | .[0]')
-        id=$(jq -er '.id' <<<"$matches")
-        url=$(jq -er '.upload_url | split("{")[0]' <<<"$matches")
+        # Use the create response, not a second list request that may not see
+        # the new draft yet. The remote tag was independently verified above.
+        matches=$(api releases --method POST -f "tag_name=$tag" -f "target_commitish=$commit" \
+            -f "name=$tag" -f "body=$marker" -F draft=true -F prerelease=false) \
+            || fail "GitHub konnte den Release-Entwurf für $tag nicht anlegen."
+        id=$(jq -er --arg tag "$tag" --arg marker "$marker" \
+            'select(.tag_name == $tag and .draft == true and .prerelease == false and .body == $marker) | .id | numbers' <<<"$matches") \
+            || fail 'GitHub hat keine gültige ID für den angelegten Release-Entwurf geliefert.'
+        url=$(jq -er '.upload_url | strings | split("{")[0]' <<<"$matches") \
+            || fail 'GitHub hat keine Upload-Adresse für den Entwurf geliefert.'
+        notice "Release-Entwurf $id für $tag angelegt; Paketdateien werden hochgeladen."
         [[ $url == "https://uploads.github.com/repos/$repo/releases/$id/assets" ]] \
             || fail 'GitHub hat keine passende Upload-Adresse für den Entwurf geliefert.'
         for filename in "$deb" "$deb.sha256"; do
