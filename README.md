@@ -8,9 +8,18 @@ Der FFW-Einsatzbericht-Server ergänzt die [Feuerwehr-Einsatzbericht-App](https:
 - Eine vorbereitete PostgreSQL-Datenbank mit einem eigenen Datenbankkonto, das Tabellen im vorgesehenen Schema anlegen und ändern darf. Getestet wird mit PostgreSQL 15.
 - Für den produktiven Betrieb: ein lokaler Reverse-Proxy mit HTTPS. Die folgenden Befehle starten den Server nur lokal zum Ausprobieren.
 
-## Installation aus dem Quellcode
+## Installation auf Debian
 
-Ein Debian-Paket steht noch nicht zur Verfügung.
+Sobald eine Version veröffentlicht ist, steht das Paket `ffw-einsatzbericht-server` für Debian 12 (Bookworm) und Debian 13 (Trixie) auf `amd64` bereit. Binden Sie das [signierte FFW-AHB-Paketarchiv](https://github.com/FFW-AHB/apt-repo#readme) nach dessen Anleitung ein und installieren Sie den Server:
+
+```sh
+sudo apt update
+sudo apt install ffw-einsatzbericht-server
+```
+
+Das Paket installiert den Server und die systemd-Dienstdatei. PostgreSQL und HTTPS werden separat eingerichtet. Folgen Sie für Konfiguration und ersten Start der [Betriebsanleitung](docs/OPERATIONS.md#produktiven-betrieb-vorbereiten).
+
+## Installation aus dem Quellcode
 
 1. Projekt herunterladen und Server erstellen:
 

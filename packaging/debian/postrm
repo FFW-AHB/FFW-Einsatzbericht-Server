@@ -1,0 +1,13 @@
+#!/bin/sh
+set -e
+
+case "$1" in
+  remove|purge)
+    # Site configuration and the key are never maintained by dpkg.
+    if [ -z "${DPKG_ROOT:-}" ] && [ -d /run/systemd/system ]; then
+      if ! systemctl daemon-reload; then
+        printf '%s\n' 'ffw-einsatzbericht-server: systemd konnte die Dienstdateien nicht neu einlesen.' >&2
+      fi
+    fi
+    ;;
+esac

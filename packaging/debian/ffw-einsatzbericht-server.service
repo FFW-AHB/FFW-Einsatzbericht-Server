@@ -1,0 +1,23 @@
+[Unit]
+Description=FFW-Einsatzbericht-Server
+After=network.target
+ConditionFileNotEmpty=/etc/ffw-einsatzbericht-server/server.env
+ConditionFileNotEmpty=/etc/ffw-einsatzbericht-server/totp.key
+
+[Service]
+Type=exec
+DynamicUser=yes
+EnvironmentFile=/etc/ffw-einsatzbericht-server/server.env
+LoadCredential=totp.key:/etc/ffw-einsatzbericht-server/totp.key
+ExecCondition=/bin/sh -c 'test -n "$$FFW_DATABASE_URL" && test -n "$$FFW_ORIGIN" || { echo "FFW_DATABASE_URL und FFW_ORIGIN müssen in server.env gesetzt sein." >&2; exit 1; }'
+ExecStart=/usr/bin/env FFW_TOTP_KEY_FILE=%d/totp.key /usr/bin/ffw-einsatzbericht-server serve
+Restart=on-failure
+RestartSec=5s
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

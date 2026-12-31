@@ -1,0 +1,15 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = configure ] && [ -z "${DPKG_ROOT:-}" ] && [ -d /run/systemd/system ]; then
+  if ! systemctl daemon-reload; then
+    printf '%s\n' 'ffw-einsatzbericht-server: systemd konnte die Dienstdateien nicht neu einlesen.' >&2
+    exit 0
+  fi
+  # An empty previous version means first configuration, not an upgrade.
+  if [ -n "${2:-}" ]; then
+    if ! deb-systemd-invoke try-restart ffw-einsatzbericht-server.service; then
+      printf '%s\n' 'ffw-einsatzbericht-server: Neustart fehlgeschlagen; Dienststatus und Journal prüfen.' >&2
+    fi
+  fi
+fi
