@@ -1,5 +1,5 @@
 {{define "page"}}<!doctype html>
-<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{{.Title}} · Feuerwehr-Einsatzbericht</title><link rel="stylesheet" href="/style.css"></head>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#e30613"><title>{{.Title}} · Feuerwehr-Einsatzbericht</title><link rel="stylesheet" href="/style.css"></head>
 <body><header><div class="wrap top"><a class="brand" href="/">Feuerwehr-Einsatzbericht</a>{{if .User}}<nav aria-label="Hauptnavigation"><a href="/">Arbeitsbereich</a>{{if .Admin}}<a href="/admin">Verwaltung</a>{{end}}<a href="/account">Mein Konto</a></nav><form method="post" action="/logout"><button class="quiet" type="submit">Abmelden</button></form>{{end}}</div></header>
 <main class="wrap">{{if .AdminSection}}{{template "admin-nav" .}}{{end}}<h1>{{.Title}}</h1>{{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}{{if .Notice}}<p class="notice" role="status">{{.Notice}}</p>{{end}}
 {{if eq .View "login"}}
